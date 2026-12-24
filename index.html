@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060c18">
+<title>走进MUST的星光世界</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script src="./launch.js">
+</script>
+<div class="app">
+<header>
+<button id="back" class="secondary" hidden>
+<span aria-hidden="true">‹</span>返回</button>
+<a class="brand" href="./">
+<span>✳</span> MUST <small>星光世界</small>
+</a>
+<div class="header-tools">
+<button id="sound" class="round" aria-label="开启声音" hidden>
+<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="M3 9h4l5-4v14l-5-4H3z"/>
+<path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12"/>
+<path class="quiet" d="m16 10 5 5m0-5-5 5"/>
+</svg>
+</button>
+<button id="about" class="round" aria-label="科学依据与模型说明">i</button>
+</div>
+</header>
+<main>
+<div class="topline">
+<span id="location">青海冷湖 · 赛什腾山</span>
+<span id="stepCount">序章</span>
+</div>
+<div id="stepRail" class="step-rail" aria-hidden="true">
+</div>
+<section class="heading">
+<p id="eyebrow">A NIGHT AT MUST</p>
+<h1 id="title">MUST<br>宽视场巡天望远镜</h1>
+<p id="description">
+</p>
+</section>
+<section id="viewport" class="viewport">
+<div class="view-meta">
+<span id="viewLabel">MUST / 三维观测站</span>
+<span id="modeTag">示意模型</span>
+</div>
+<div id="threeHost" aria-label="MUST 望远镜">
+<picture id="coverArt">
+<img id="coverFrame" width="640" height="640" alt="MUST 望远镜" src="./assets/cover.webp" loading="eager">
+</picture>
+</div>
+<canvas id="labCanvas" hidden aria-label="天区、光纤或光谱互动">
+</canvas>
+<div id="viewHint" class="view-hint">
+</div>
+<div id="toast" class="toast" role="status">
+</div>
+</section>
+<section id="controls" class="controls" aria-live="polite">
+</section>
+<div class="actions">
+<button id="next" class="primary">点击进入 →</button>
+</div>
+<p class="disclaimer">科普模拟 · 模型与数据用于解释原理</p>
+</main>
+<footer>
+<span>MUltiplexed Survey Telescope</span>
+<button id="sources">模拟说明 ↗</button>
+</footer>
+</div>
+<dialog id="info">
+<button class="round close" id="closeInfo" aria-label="关闭说明">×</button>
+<p class="kicker">SCIENCE & MODEL</p>
+<h2>这个体验还原了什么？</h2>
+<p>本体验为非官方科普模拟。设计采用 6.5 米主镜、2.4 米副镜和宽场改正镜组。</p>
+<p>圆顶、支架与光路均为简化示意。手轮圈数和跟踪转角仅供互动演示。</p>
+<p>星图按 XHIP 星表的 J2000 坐标绘制，连线来自 d3-celestial。图上北下南、左东右西，未模拟当晚的地平线和大气。月份与时刻是冷湖观星示例，实际可见性取决于目标高度、月光和天气。</p>
+<p>淡圆表示直径约 2.8° 的光学视场。彩色轮廓按 336 个三角形模块的排布近似绘制，忽略模块间隙。双电机和双摇臂按 6.2 毫米间距的定位器原型示意，实际定位还需测量偏差和避碰。曝光时长和焦面目标均为模拟设定。</p>
+<p>二维条带由程序模拟。练习光谱和红移为模拟数据。静止波长采用 SDSS 真空波长。模拟的 [O III] 双线强度比约为 2.98∶1。红移 z 等于观测波长除以静止波长再减一。星光记录按观测波长赋色，转换为屏幕可显示的近似色。</p>
+
+<p class="small">不采集姓名、生日或定位；互动在浏览器内完成。</p>
+</dialog>
+<script type="module" src="./app.js">
+</script>
+</body>
+</html>

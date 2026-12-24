@@ -1,0 +1,17 @@
+{
+  "name": "must-starworld",
+  "version": "1.0.0",
+  "private": true,
+  "description": "走进 MUST 的星光世界 · 手机端光谱巡天互动体验",
+  "type": "module",
+  "scripts": {
+    "start": "node build.js --serve",
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3"
+  }
+}
