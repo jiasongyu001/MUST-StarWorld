@@ -949,7 +949,7 @@ function restart() {
 const info = $('info'),
   pages = [...info.querySelectorAll(':scope > p:not(.kicker):not(.small)')];
 const sections = [
-  ['模型', ...pages.slice(0, 2)],
+  ['模型', ...pages.slice(0, 2), info.querySelector('.credit')],
   ['星图', pages[2]],
   ['观测', pages[3]],
   ['光谱', pages[4]],
