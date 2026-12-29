@@ -1605,9 +1605,21 @@ body[data-stage='6'] main #description {
 }
 
 body[data-relay] main #controls {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
+}
+body[data-relay] main #roomTip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 140px);
+  pointer-events: none;
+}
+body[data-relay] main #roomTip + #replay {
+  margin-left: auto;
 }
 body[data-relay] main #controls .progress {
   flex: 1;
@@ -1718,10 +1730,27 @@ body[data-stage='8'] .status {
 
 body[data-stage='7'] main #controls {
   display: flex;
-  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 37px;
 }
 body[data-stage='7'] main #reExtract {
-  padding-inline: 18px;
+  padding-inline: 10px;
+}
+main #controls .drag-tip {
+  flex: 1;
+  text-align: center;
+  color: #ffcf8a;
+  font-size: clamp(12px, 3.5vw, 15px);
+  line-height: 1.35;
+}
+body[data-relay] #labCanvas,
+body[data-stage='7'] #labCanvas {
+  cursor: grab;
+}
+body[data-relay] #labCanvas:active,
+body[data-stage='7'] #labCanvas:active {
+  cursor: grabbing;
 }
 @media (orientation: landscape) and (max-height: 550px) {
   body[data-stage='7'] main .viewport {

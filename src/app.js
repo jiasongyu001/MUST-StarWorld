@@ -16,6 +16,10 @@ import { soundTrack } from './sound.js';
 import colours from './colours.json';
 const sound = soundTrack($('sound'));
 const { items: script, footer } = narration;
+const recordContacts = [
+  '官网　https://must.astro.tsinghua.edu.cn/zh',
+  'HR 邮箱　must_hr@mail.tsinghua.edu.cn',
+];
 const stageKey = (i) => (i === 0 ? '序章' : String(i).padStart(2, '0'));
 function titleScale(id) {
   return (script[id].sizes.title || 100) / 100;
@@ -375,14 +379,15 @@ function render() {
       (state.exposed ? 100 : 0) +
       '%"></span></div>';
     if (state.exposed) {
-      intro.relay = { start: null, index: -1, skip: false };
+      intro.relay = newRelay();
       document.body.dataset.relay = 'on';
       $('threeHost').hidden = true;
       canvas.hidden = false;
-      $('next').textContent = '跳至模拟光谱 →';
+      $('next').textContent = '跳至光谱仪室 →';
     }
   }
   if (s === 7) {
+    intro.scan = 0;
     intro.detector = detectorStrips();
     const words = intro.glyphs.map((g) => g.glyph.textContent).join('');
     const anchors = ['第 4 条', '放大这条', '逐列'].map(
@@ -394,8 +399,10 @@ function render() {
     const replay = document.createElement('button');
     replay.className = 'mini-btn';
     replay.id = 'reExtract';
-    replay.textContent = '重看提取过程';
+    replay.textContent = '重新提取';
+    $('controls').innerHTML = '<span class="drag-tip" id="scanTip">正在放大第 4 条光谱</span>';
     $('controls').append(replay);
+    tapAfterDrag(replay);
     replay.onclick = () =>
       dissolve(
         () => {
@@ -501,7 +508,10 @@ function render() {
     layer.id = 'outro';
     layer.hidden = true;
     layer.setAttribute('role', 'img');
-    layer.setAttribute('aria-label', [script['12-1'].title, letter(intro.volume), footer].join('。'));
+    layer.setAttribute(
+      'aria-label',
+      [script['12-1'].title, letter(intro.volume), footer, ...recordContacts].join('。'),
+    );
     stageMain.append(layer);
     $('replayMap').onclick = () =>
       dissolve(() => {
@@ -575,6 +585,7 @@ function gate() {
   if (s === 4) ready = state.aligned;
   if (s === 5) ready = !preview && state.fibers.every((f) => f.aligned);
   if (s >= 7 && s <= 9) ready = !!intro.done;
+  if (s === 7) ready = ready && intro.scan === 1;
   if (s === 11) ready = Math.abs(state.zGuess - red) < 0.0026;
   if (s === 2) {
     const model = observatory.status || 'ready';
@@ -743,6 +754,7 @@ async function dissolve(change, { hold = 0, out = 260, fadeIn = 370 } = {}) {
   stageMain.inert = true;
   $('back').inert = true;
   drag = null;
+  guideDrag = null;
   let dim, reveal;
   const opacity = (a, b, duration) =>
     stageMain.animate([{ opacity: a }, { opacity: b }], {
@@ -800,42 +812,46 @@ $('back').onclick = () => {
 };
 // Some touch browsers suppress the next synthesized click after a drag.
 // Accept a short tap directly and suppress only its duplicate click.
-let nextTouch = null,
-  lastTouchAdvance = -Infinity;
-$('next').addEventListener('pointerdown', (e) => {
-  if (
-    e.pointerType === 'touch' &&
-    e.isPrimary &&
-    !switching &&
-    [1, 3, 4, 5, 11].includes(state.step) &&
-    !$('next').disabled
-  )
-    nextTouch = { id: e.pointerId, x: e.clientX, y: e.clientY };
-});
-$('next').addEventListener('pointercancel', () => {
-  nextTouch = null;
-});
-$('next').addEventListener('pointerup', (e) => {
-  const tap = nextTouch;
-  nextTouch = null;
-  if (
-    !tap ||
-    tap.id !== e.pointerId ||
-    Math.hypot(tap.x - e.clientX, tap.y - e.clientY) > 12 ||
-    switching ||
-    $('next').disabled
-  )
-    return;
-  lastTouchAdvance = performance.now();
-  $('next').click();
-});
-$('next').addEventListener(
-  'click',
-  (e) => {
-    if (e.detail && performance.now() - lastTouchAdvance < 360) e.stopImmediatePropagation();
-  },
-  true,
-);
+function tapAfterDrag(button) {
+  let touch = null,
+    lastTap = -Infinity;
+  button.addEventListener('pointerdown', (e) => {
+    if (
+      e.pointerType === 'touch' &&
+      e.isPrimary &&
+      !switching &&
+      [1, 3, 4, 5, 6, 7, 11].includes(state.step) &&
+      !button.disabled
+    )
+      touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+  button.addEventListener('pointercancel', () => {
+    touch = null;
+  });
+  button.addEventListener('pointerup', (e) => {
+    const tap = touch;
+    touch = null;
+    if (
+      !tap ||
+      tap.id !== e.pointerId ||
+      Math.hypot(tap.x - e.clientX, tap.y - e.clientY) > 12 ||
+      switching ||
+      button.disabled
+    )
+      return;
+    lastTap = performance.now();
+    button.click();
+  });
+  button.addEventListener(
+    'click',
+    (e) => {
+      if (e.detail && performance.now() - lastTap < 360) e.stopImmediatePropagation();
+    },
+    true,
+  );
+}
+tapAfterDrag($('next'));
+tapAfterDrag($('back'));
 $('next').onclick = () => {
   if (switching || state.exposing) return;
   if (state.step === 6 && intro.exposureDone) {
@@ -861,9 +877,19 @@ $('next').onclick = () => {
     return;
   }
   if (state.step === 6 && intro.relay && intro.relay.index !== relayScenes.length - 1) {
+    const story = intro.relay;
+    const inRoom = story.index === ROOM;
+    if (inRoom && story.light < 1) return;
     dissolve(() => {
-      intro.relay.skip = true;
-      intro.relay.index = -1;
+      if (inRoom) {
+        story.passed = true;
+        story.offset = relayScenes[ROOM + 1][0];
+      } else if (story.passed) story.skip = true;
+      else story.offset = relayScenes[ROOM][0];
+      story.start = null;
+      story.index = -1;
+      story.still = false;
+      story.settled = false;
     });
     return;
   }
@@ -1763,7 +1789,7 @@ function drawRaw() {
   const [markAt, zoomAt, scanAt] = intro.cues;
   const mark = ease(markAt, zoomAt - 150),
     zoom = ease(zoomAt, scanAt - 120);
-  const scan = progressAt(elapsed, scanAt, intro.duration);
+  const scan = intro.scan;
   const x0 = 32,
     w0 = W - 64,
     top = 53,
@@ -1825,7 +1851,12 @@ function drawRaw() {
     textAt('波长增加方向 →', W / 2, H - 14, '#adc4d7', 11);
     ctx.restore();
   }
-  if (scan > 0) {
+  if (zoom === 1) {
+    if (!intro.scanReady) {
+      intro.scanReady = true;
+      $('scanTip').textContent = '拖动橙色竖线，向右扫过光谱';
+    }
+    intro.band = { x, w, top, base };
     const values = selected.spectrum,
       k = Math.floor(scan * (values.length - 1));
     const point = (i) => [
@@ -1839,25 +1870,24 @@ function drawRaw() {
     ctx.lineWidth = 1.55;
     ctx.lineJoin = 'round';
     ctx.stroke();
-    const [cx, cy] = point(k),
-      fade = 1 - progressAt(scan, 0.96, 1);
-    ctx.globalAlpha = fade;
-    ctx.fillStyle = '#ffbf5644';
-    ctx.fillRect(cx - 3, center - bandH / 2, 6, bandH);
-    line([cx, center - bandH / 2], [cx, base], amber, 2.3);
-    line([cx, base + 4], [cx, cy], amber, 1, [3, 4]);
-    const tip = base + 14;
-    polygon(
-      ctx,
-      [
-        [cx - 4, tip],
-        [cx + 4, tip],
-        [cx, tip + 6],
-      ],
-      amber,
-    );
-    dot(cx, cy, 7, '#ffcc8240');
-    dot(cx, cy, 3.3, amber);
+    if (scan < 1) {
+      const [cx, cy] = point(k),
+        orange = '#ff9d35';
+      ctx.fillStyle = '#ff992c40';
+      ctx.fillRect(cx - 4, top, 8, bandH);
+      line([cx, top - 4], [cx, base + 4], orange, 3);
+      if (k > 0) {
+        line([cx, base + 4], [cx, cy], amber, 1, [3, 4]);
+        dot(cx, cy, 7, '#ffcc8240');
+        dot(cx, cy, 3.3, amber);
+      }
+      dot(cx, center, 14, '#142238');
+      outline(cx, center, 14, orange);
+      for (const dx of [-4, 1]) {
+        line([cx + dx, center - 5], [cx + dx + 4, center], orange, 2);
+        line([cx + dx + 4, center], [cx + dx, center + 5], orange, 2);
+      }
+    }
   }
   ctx.restore();
 }
@@ -2227,6 +2257,62 @@ canvas.addEventListener('pointerup', (e) => {
   release();
 });
 for (const name of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(name, release);
+let guideDrag = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (switching || guideDrag || !e.isPrimary || e.button !== 0) return;
+  const { px, py } = normPointer(e);
+  const story = intro.relay;
+  if (state.step === 6 && story?.index === ROOM && story.light < 1) {
+    const { ox, oy, scale } = benchLayout(),
+      p = cablePoint(story.light);
+    if (Math.hypot(px - ox - scale * p.x, py - oy - scale * p.y) > 34) return;
+    guideDrag = { room: true, offset: py - oy - scale * p.y, id: e.pointerId };
+  } else if (state.step === 7 && intro.band && intro.scan < 1) {
+    const { x, w, top, base } = intro.band,
+      cx = x + w * intro.scan;
+    if (py < top - 22 || py > base + 22 || Math.abs(px - cx) > 32) return;
+    guideDrag = { room: false, offset: px - cx, id: e.pointerId };
+  } else return;
+  canvas.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+function moveGuide(e) {
+  if (guideDrag?.id !== e.pointerId || switching) return;
+  const { px, py } = normPointer(e),
+    { room, offset } = guideDrag;
+  intro.painted = false;
+  if (room) {
+    const story = intro.relay,
+      { oy, scale } = benchLayout();
+    const y = py - offset,
+      finish = oy + cableEnd * scale;
+    story.light =
+      Math.max(y, py) >= finish - 8 ? 1 : progressAt(y, oy + cableStart * scale, finish);
+    if (story.light === 1) {
+      guideDrag = null;
+      $('roomTip').textContent = '光已到达光谱仪室';
+      $('next').disabled = false;
+    }
+  } else {
+    const { x, w } = intro.band;
+    intro.scan = Math.max(px, px - offset) >= x + w - 7 ? 1 : progressAt(px - offset, x, x + w);
+    if (intro.scan === 1) {
+      guideDrag = null;
+      data = data.map((sample, i) => ({ ...sample, calibrated: intro.detector[3].spectrum[i] }));
+      cleaned = subtractSky(data);
+      processed = smooth(cleaned);
+      $('scanTip').textContent = '已提取一维光谱';
+      gate();
+    }
+  }
+}
+canvas.addEventListener('pointermove', moveGuide);
+canvas.addEventListener('pointerup', moveGuide);
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(event, (e) => {
+    if (guideDrag?.id === e.pointerId) guideDrag = null;
+  });
+}
 let lastFrame = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -2237,12 +2323,7 @@ function frame(now) {
     intro.progress = typeFrame(now) / intro.duration;
     intro.done = intro.progress >= 1;
     if ((state.step === 8 || state.step === 9) && intro.done) gate();
-    if (state.step === 7 && intro.done) {
-      data = data.map((sample, i) => ({ ...sample, calibrated: intro.detector[3].spectrum[i] }));
-      cleaned = subtractSky(data);
-      processed = smooth(cleaned);
-      gate();
-    }
+    if (state.step === 7 && intro.done) gate();
     if (state.step === 5 && intro.done) {
       $('viewLabel').textContent = '焦面局部 / 机械臂示意';
       gate();
@@ -2264,8 +2345,7 @@ function frame(now) {
   // Once an illustration settles, redraw only on input or resize.
   if (intro.done && intro.painted && ![5, 6].includes(s)) return;
   if (s === 5 && intro.done && intro.painted && !drag) return;
-  if (s === 6 && intro.relay?.settled && intro.painted && intro.relay.index === relayScenes.length - 1)
-    return;
+  if (s === 6 && intro.painted && intro.relay?.still) return;
   background();
   if (s === 2) drawConstellation(now);
   if (s === 4) drawAim();
@@ -2274,7 +2354,7 @@ function frame(now) {
   if (s === 7) drawRaw();
   if (s === 8 || s === 9) drawReduction();
   if (s === 10 || s === 11) drawSpectrum();
-  intro.painted = intro.done || !!intro.relay?.settled;
+  intro.painted = intro.done || !!intro.relay?.still;
 }
 // A simulated volume in units of 100 million light years, centred on the target.
 // Local axes are transverse east, north, and distance along the sightline.
@@ -2620,15 +2700,17 @@ function recordImage(u, overlay = false) {
   c.restore();
   center('Ca II K、H 吸收线     ·     Hβ 发射线与 [O III] 双线', 1644, 29, pale);
   const closing = footer.split('\n');
+  const lineHeight = 58 / closing.length;
   closing.forEach((v, i) =>
     center(
       v,
-      1778 + (i - (closing.length - 1) / 2) * Math.min(40, 88 / closing.length),
-      Math.min(32, 80 / closing.length, 960 / Math.max(v.length, 1)),
+      1741 + (i - (closing.length - 1) / 2) * lineHeight,
+      Math.min(34, lineHeight * 0.85, 960 / Math.max(v.length, 1)),
       teal,
     ),
   );
-  center('青海冷湖   ✦   MUST 模拟观测   /   宇宙大尺度结构示意', 1844, 26, '#9bacc8');
+  recordContacts.forEach((line, i) => center(line, 1791 + i * 45, 34, '#d6e6f6'));
+  center('青海冷湖   ✦   MUST 模拟观测   /   宇宙大尺度结构示意', 1890, 26, '#9bacc8');
   return card;
 }
 
@@ -2764,6 +2846,10 @@ function saveCard() {
 }
 // Replay of simultaneous processes during the exposure, not a delay in transmission.
 const relaySpeed = 0.5;
+const ROOM = 3;
+function newRelay() {
+  return { start: null, index: -1, skip: false, offset: 0, light: 0, passed: false };
+}
 const relayScenes = [
   [0, null, null, '望远镜光路', '光学剖面'],
   [3.75, null, null, '望远镜光路', '光学剖面'],
@@ -2817,8 +2903,15 @@ function relayHeading(index) {
     }
     intro.duration += 130;
   }
-  $('next').textContent = index === relayScenes.length - 1 ? '进入光谱数据处理' : '跳至模拟光谱 →';
-  $('next').disabled = false;
+  $('next').textContent =
+    index < ROOM
+      ? '跳至光谱仪室 →'
+      : index === ROOM
+        ? '继续播放 →'
+        : index === relayScenes.length - 1
+          ? '进入光谱数据处理'
+          : '跳至模拟光谱 →';
+  $('next').disabled = index === ROOM;
   $('back').disabled = false;
 }
 function lightStory(now) {
@@ -2827,11 +2920,14 @@ function lightStory(now) {
   if (story.start === null) story.start = now;
   const end = relayScenes[relayScenes.length - 1][0];
   const elapsed = (now - story.start) * relaySpeed;
-  const sec = story.skip ? end + 1 : Math.min(end + 1, elapsed / 1000);
+  // Hold the cutaway after its fade-in, keeping the narration clock independent.
+  const limit = story.passed ? end + 1 : relayScenes[ROOM][0] + 0.5;
+  const sec = story.skip ? end + 1 : Math.min(limit, story.offset + elapsed / 1000);
   const index = relayScenes.reduce((n, row, i) => (sec >= row[0] ? i : n), 0);
   if (index !== story.index) {
     story.index = index;
     story.settled = false;
+    story.still = false;
     relayHeading(index);
     if (!reduced && index > 0)
       for (const el of [
@@ -2839,25 +2935,38 @@ function lightStory(now) {
         document.querySelector('.view-meta'),
         $('next'),
       ]) {
-        el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360 / relaySpeed });
+        el.animate([{ opacity: 0 }, { opacity: el.disabled ? 0.4 : 1 }], {
+          duration: 360 / relaySpeed,
+        });
       }
-    $('controls').innerHTML =
-      '<div class="progress"><span id="relayBar"></span></div><button id="replay" class="mini-btn">重看光路</button>';
+    const track =
+      index === ROOM
+        ? '<span class="drag-tip" id="roomTip">沿光纤向下拖动光点</span>'
+        : '<div class="progress"><span id="relayBar"></span></div>';
+    $('controls').innerHTML = track + '<button id="replay" class="mini-btn">重看光路</button>';
+    tapAfterDrag($('replay'));
     $('replay').onclick = () =>
       dissolve(() => {
-        story.start = null;
-        story.skip = false;
-        story.index = -1;
+        intro.relay = newRelay();
       });
     background();
   }
   const typed = typeFrame(elapsed);
-  story.settled = index === relayScenes.length - 1 && typed >= intro.duration && !!detectorLayer;
+  story.settled =
+    index === ROOM
+      ? story.light === 1
+      : index === relayScenes.length - 1 && typed >= intro.duration && !!detectorLayer;
+  story.still =
+    index === ROOM ? typed >= intro.duration && (reduced || sec >= limit) : story.settled;
   const remaining = (relayScenes[index + 1]?.[0] ?? Infinity) - sec;
   const fade = reduced ? 1 : progressAt(remaining, 0, 0.38);
-  for (const el of [document.querySelector('.heading'), document.querySelector('.view-meta'), $('next')])
-    el.style.opacity = fade;
-  $('relayBar').style.width = Math.min(100, (sec / end) * 100) + '%';
+  for (const el of [
+    document.querySelector('.heading'),
+    document.querySelector('.view-meta'),
+    $('next'),
+  ])
+    el.style.opacity = fade === 1 ? '' : fade;
+  if (index !== ROOM) $('relayBar').style.width = Math.min(100, (sec / end) * 100) + '%';
   const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
   const t = sec - relayScenes[index][0];
   ctx.save();
@@ -2895,11 +3004,11 @@ function lightStory(now) {
     ctx.textAlign = 'center';
     label('模拟二维光谱   ·   波长向右增加', W / 2, top + side + 16, '#a3cddd', 10);
   } else {
-    const scale = Math.min((W - 6) / 340, (H - 42) / 408);
-    ctx.translate(W / 2 - 170 * scale, H / 2 + 12 - 204 * scale);
+    const { ox, oy, scale } = benchLayout();
+    ctx.translate(ox, oy);
     ctx.scale(scale, scale);
     if (index < 2) mirrorPath(reduced ? (index === 0 ? 3.75 : 8) : sec);
-    else if (index < 4) fiberRoute(index - 2, reduced ? 4 : t);
+    else if (index < 4) fiberRoute(index - 2, index === ROOM ? story.light : reduced ? 4 : t);
     else spectralBench(reduced ? 8 : sec - 16);
   }
   ctx.restore();
@@ -3042,21 +3151,17 @@ function mirrorPath(t) {
   mirror(33, 110, primaryY, 10, t >= 2);
   housing(133, 78, 74, 14, '#374d69', '#849fb4', 4);
   mirror(-41, 41, secondaryY, -8, t >= 3.7);
-  const lensY = [266, 284, 304, 321, 343];
+  const lensY = [266, 285, 304, 323, 342];
   for (const sign of [-1, 1]) housing(cx + sign * 30 - 2, 259, 4, 96, '#435c77', '#7896b0', 1);
   for (const [i, y] of lensY.entries()) {
-    ctx.save();
-    ctx.translate(cx, y);
-    ctx.rotate([0, 0, 0.055, -0.055, 0][i]);
     oval(
-      0,
-      0,
+      cx,
+      y,
       27 - i * 1.6,
       [4, 3, 3, 3, 3.8][i],
       t > 5 + i * 0.32 ? '#77e1fb88' : '#6797c44a',
       '#b2e6fc',
     );
-    ctx.restore();
   }
   housing(147, 377, 46, 8, '#264d65', '#8bd8dd', 2);
   for (let j = -3; j <= 3; j++)
@@ -3108,6 +3213,61 @@ function mirrorPath(t) {
   if (t > 6.55) line([196, 381], [211, 381], '#99c7db');
 }
 
+function benchLayout() {
+  const scale = Math.min((W - 6) / 340, (H - 42) / 408);
+  return { ox: W / 2 - 170 * scale, oy: H / 2 + 12 - 204 * scale, scale };
+}
+const cable = [
+  [170, 119],
+  [170, 138],
+  [198, 158],
+  [198, 224],
+  [176, 260],
+  [176, 302],
+];
+const cableStart = cable[0][1],
+  cableEnd = cable[cable.length - 1][1];
+// Monotone height lets a single downward swipe follow even the bent sections.
+function cablePoint(f) {
+  const y = cableStart + (cableEnd - cableStart) * f;
+  const i = cable.findIndex((p, i) => i > 0 && p[1] >= y);
+  const [x0, y0] = cable[i - 1],
+    [x1, y1] = cable[i];
+  return { x: x0 + ((x1 - x0) * (y - y0)) / (y1 - y0), y, i };
+}
+function drawCable(f) {
+  const { x, y, i } = cablePoint(f);
+  const lit = cable.slice(0, i).concat([[x, y]]);
+  for (const lane of [-2, 2, -1, 1, 0]) {
+    ctx.save();
+    ctx.translate(lane * 3, 0);
+    trail(cable, 0, teal, 1.7, '#597888');
+    if (f > 0) trail(lit, 1, lane ? teal : amber, lane ? 1.5 : 2.5, null);
+    ctx.restore();
+  }
+  if (f < 1) {
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    outline(176, cableEnd, 17, amber);
+    ctx.restore();
+    if (f < 0.76) {
+      const a = cablePoint(f + 0.16);
+      for (const dx of [-8, 8]) line([a.x + dx, a.y - 6], [a.x, a.y + 1], amber, 2.5);
+    }
+    ctx.save();
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = '#ffae36';
+    dot(x, y, 16, '#ffb43c40');
+    outline(x, y, 15, amber);
+    dot(x, y, 9, '#ffaf35');
+    dot(x, y, 5, '#fffbe5');
+    ctx.restore();
+  } else {
+    outline(x, y, 19, amber);
+    line([195, 295], [238, 270], amber);
+    textAt('单台光谱仪', 268, 266, amber);
+  }
+}
 function fiberRoute(index, t) {
   if (index === 0) {
     // Separate curved illuminated cores inside a common cable jacket.
@@ -3180,34 +3340,13 @@ function fiberRoute(index, t) {
         y = 341 + 29 * Math.sin(a);
       for (let j = 0; j < 2; j++) {
         housing(x - 10, y - 8 - j * 9, 20, 9, '#31526e', '#9cb2c6', 2);
-        dot(x - 7, y - 4 - j * 9, 1.4, t > 2.45 ? teal : '#758ca0');
+        dot(x - 7, y - 4 - j * 9, 1.4, t === 1 ? teal : '#758ca0');
       }
     }
-    for (let i = -2; i <= 2; i++)
-      trail(
-        [
-          [170 + i * 3, 119],
-          [170 + i * 3, 138],
-          [198 + i * 3, 158],
-          [198 + i * 3, 224],
-          [176 + i * 3, 260],
-          [176 + i * 3, 296],
-        ],
-        progressAt(t, 0, 2.5),
-        i === 0 ? amber : teal,
-        1.4,
-      );
+    drawCable(t);
     textAt('光缆', 242, 214, teal);
     textAt('环形机架', 178, 345, pale, 12);
     textAt('超过40台光谱仪', 178, 389, teal, 12);
-    if (t > 2.5) {
-      ctx.save();
-      ctx.globalAlpha = progressAt(t, 2.5, 3.4);
-      outline(178, 302, 19, amber);
-      line([197, 295], [238, 270], amber);
-      textAt('单台光谱仪', 268, 266, amber);
-      ctx.restore();
-    }
   }
 }
 const nirChipX = 64;
