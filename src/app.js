@@ -1,3 +1,4 @@
+import { opticalSection } from './wide-field.js';
 import { loadSky, angularCircle, MUST_RADIUS } from './sky.js';
 import { createObservatory } from './viewer.js';
 import { ZODIACS, FEATURES, seeded, makeSpectrum, subtractSky, smooth, armElbow } from './science.js';
@@ -3067,7 +3068,8 @@ function trail(points, f, color, width = 2, base = '#324e65') {
   }
   ctx.restore();
 }
-// Axial section for one on-axis source. Distances and lens curvature are schematic.
+// Reference meridian in the ADC wedge plane; mechanics remain schematic.
+const section = opticalSection(170, 288, 0.034);
 function mirrorPath(t) {
   const cx = 170,
     draw = progressAt;
@@ -3117,100 +3119,124 @@ function mirrorPath(t) {
     ctx.restore();
   }
   textAt('圆顶开口', 170, 29, lit(0.2), 12);
-  // The secondary blocks the central part of the incident beam.
-  const primaryY = (u) => 280 - 13 * (u / 110) ** 2;
-  const secondaryY = (u) => 102 - 6 * (u / 41) ** 2;
+  const { mirrors, lenses, rays, focus } = section;
   const plateMetal = ctx.createLinearGradient(61, 0, 280, 0);
   ['#718fb0', '#e3edf5', '#708ba6', '#f4f8ff', '#879db3'].forEach((color, i) =>
     plateMetal.addColorStop(i / 4, color),
   );
-  function mirror(u, v, fn, thickness, active) {
-    const rim = Array.from({ length: 49 }, (_, i) => {
-      const x = u + ((v - u) * i) / 48;
-      return [cx + x, fn(x)];
-    });
-    polygon(
-      ctx,
-      [
-        ...rim,
-        ...rim
-          .slice()
-          .reverse()
-          .map(([x, y]) => [x, y + thickness]),
-      ],
-      plateMetal,
-      '#8eb5c8',
-    );
+  function strokeCurve(points, color, width) {
     ctx.beginPath();
-    rim.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.strokeStyle = active ? '#fff1bf' : '#b7ebff';
-    ctx.lineWidth = 2.4;
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
     ctx.stroke();
   }
-  mirror(-110, -33, primaryY, 10, t >= 2);
-  mirror(33, 110, primaryY, 10, t >= 2);
   housing(133, 78, 74, 14, '#374d69', '#849fb4', 4);
-  mirror(-41, 41, secondaryY, -8, t >= 3.7);
-  const lensY = [266, 285, 304, 323, 342];
-  for (const sign of [-1, 1]) housing(cx + sign * 30 - 2, 259, 4, 96, '#435c77', '#7896b0', 1);
-  for (const [i, y] of lensY.entries()) {
-    oval(
-      cx,
-      y,
-      27 - i * 1.6,
-      [4, 3, 3, 3, 3.8][i],
-      t > 5 + i * 0.32 ? '#77e1fb88' : '#6797c44a',
+  mirrors.forEach((rim, i) => {
+    const back = rim
+      .slice()
+      .reverse()
+      .map(([x, y]) => [x, y + (i < 2 ? 10 : -8)]);
+    polygon(ctx, [...rim, ...back], plateMetal, '#8eb5c8');
+    strokeCurve(rim, t >= (i < 2 ? 2 : 3.7) ? '#fff1bf' : '#b7ebff', 2.4);
+  });
+  for (const side of [-1, 1]) housing(cx + side * 29 - 1.4, 255, 2.8, 84, '#435c77', '#7896b0', 1);
+  const times = [0.25, 2.05, 3.75, 5.06, 5.2, 5.42, 5.52, 5.98, 6.06, 6.11, 6.23, 6.4, 6.55, 7.13];
+  lenses.forEach(({ front, rear, tilt }, i) => {
+    const lit = t >= times[3 + 2 * i];
+    polygon(
+      ctx,
+      [...front, ...rear.slice().reverse()],
+      lit ? '#65d4ecaa' : '#496f93aa',
       '#b2e6fc',
+      0.8,
     );
-  }
-  housing(147, 377, 46, 8, '#264d65', '#8bd8dd', 2);
+    if (tilt && lit) strokeCurve(tilt > 0 ? rear : front, tilt > 0 ? amber : teal, 0.82);
+  });
+  polygon(
+    ctx,
+    [
+      ...focus,
+      ...focus
+        .slice()
+        .reverse()
+        .map(([x, y]) => [x, y + 7]),
+    ],
+    '#264d65',
+    '#8bd8dd',
+  );
+  const [fx, fy] = focus[24];
   for (let j = -3; j <= 3; j++)
-    line([cx + j * 6, 385], [cx + j * 7, 404], t >= 7.1 ? teal : '#3b617b', 1.5);
-  const mirrorRay = (a, b, amount, color, w) => {
-    if (!amount) return;
-    const tip = a.map((v, i) => v + (b[i] - v) * amount);
-    line(a, tip, color, w);
-    if (amount < 1) dot(...tip, 1.95, '#fffde6');
-  };
+    line([fx + j * 5.5, fy + 7], [fx + j * 7, 404], t >= 7.13 ? teal : '#3b617b', 1.5);
   ctx.save();
-  ctx.shadowBlur = 5;
-  for (const sign of [-1, 1])
-    for (const u of [47, 65, 84, 105]) {
-      const v = 0.365 * u;
-      const m1 = [cx + sign * u, primaryY(u)],
-        m2 = [cx + sign * v, secondaryY(v)];
-      ctx.shadowColor = '#9bdffd';
-      mirrorRay([m1[0], 0], m1, draw(t, 0.25, 2.05), '#cef1ffbb', 1.35);
-      ctx.shadowColor = '#ffba61';
-      mirrorRay(m1, m2, draw(t, 2.05, 3.75), '#ffc476db', 1.45);
-      ctx.shadowColor = teal;
-      const route = [
-        m2,
-        ...lensY.map((y, i) => [cx + sign * v * [0.43, 0.35, 0.275, 0.215, 0.13][i], y]),
-        [cx, 377],
-      ];
-      const times = [3.75, 5.12, 5.47, 5.82, 6.17, 6.52, 7.13];
-      for (let j = 1; j < route.length; j++)
-        mirrorRay(route[j - 1], route[j], draw(t, times[j - 1], times[j]), '#8affeaaf', 1.2);
+  ctx.shadowBlur = 4;
+  for (const path of rays) {
+    for (let i = 1; i < path.length; i++) {
+      const amount = draw(t, times[i - 1], times[i]);
+      if (!amount) break;
+      const a = path[i - 1],
+        b = path[i],
+        tip = a.map((v, j) => v + (b[j] - v) * amount);
+      ctx.shadowColor = i === 1 ? '#9bdffd' : i === 2 ? '#ffba61' : teal;
+      line(
+        a,
+        tip,
+        i === 1 ? '#cef1ffbb' : i === 2 ? '#ffc476db' : '#8affeaaf',
+        i <= 2 ? 1.4 : 1.05,
+      );
+      if (amount < 1) {
+        dot(...tip, 1.95, '#fffde6');
+        break;
+      }
     }
+  }
   ctx.restore();
   if (t >= 7.13) {
-    dot(cx, 377, 7, '#8fffee40');
-    dot(cx, 377, 2.8, 'white');
+    dot(fx, fy, 7, '#8fffee40');
+    dot(fx, fy, 2.8, 'white');
   }
   const tag = (word, x, y, at) => {
     ctx.save();
     ctx.globalAlpha *= draw(t, at, at + 0.32);
-    housing(x - word.length * 6.5 - 5, y - 14, word.length * 13 + 10, 21, '#081626ed', '#36516a', 5);
+    housing(
+      x - word.length * 6.5 - 5,
+      y - 14,
+      word.length * 13 + 10,
+      21,
+      '#081626ed',
+      '#36516a',
+      5,
+    );
     textAt(word, x, y, pale, 12);
     ctx.restore();
   };
-  tag('主镜', 77, 299, 1.47);
+  tag('主镜', 77, 308, 1.47);
   tag('副镜', 170, 70, 3.18);
-  tag('宽场改正镜组', 77, 331, 4.76);
-  tag('焦面', 230, 386, 6.55);
-  if (t > 4.76) line([123, 326], [139, 319], '#99c7db');
-  if (t > 6.55) line([196, 381], [211, 381], '#99c7db');
+  tag('宽场改正镜组', 77, 339, 4.76);
+  tag('焦面', 230, 365, 6.55);
+  if (t > 4.76) line([123, 334], [139, 327], '#99c7db');
+  if (t > 6.55) line([191, 361], [211, 361], '#99c7db');
+  // A phone pixel is wider than the height difference across either wedge.
+  // Label each face at its true inclination without rotating the whole lens.
+  if (t > 5.36) {
+    ctx.save();
+    ctx.globalAlpha *= draw(t, 5.36, 5.78);
+    housing(213, 310, 119, 44, '#081626ed', '#36516a', 6);
+    for (const [i, edge, y, hue] of [
+      [2, 'rear', 323, amber],
+      [3, 'front', 342, teal],
+    ]) {
+      const lens = lenses[i],
+        p = lens[edge][48],
+        dy = i === 2 ? -3 : 5;
+      const degrees = (lens.tilt > 0 ? '+' : '−') + Math.abs(lens.tilt).toFixed(2) + '°';
+      line(p, [204, p[1] + dy], hue, 0.9);
+      line([204, p[1] + dy], [213, y - 4], hue, 0.9);
+      label(i === 2 ? 'L3 后表面' : 'L4 前表面', 220, y + 1, pale, 11);
+      label(degrees, 279, y + 1, hue, 12);
+    }
+    ctx.restore();
+  }
 }
 
 function benchLayout() {
