@@ -2295,8 +2295,6 @@ body[data-boot] #title {
   }
 }
 
-#info .small{margin:12px 0 0;white-space:nowrap;text-align:left;font-size:clamp(8.5px,calc(3vw - 1.45px),12px);letter-spacing:-.025em}
-#info .credit{margin-right:.55em}
-@media(max-width:480px){#info .small{transform-origin:left center;transform:scaleX(.915)}}
-@media(max-width:335px){#info .small{letter-spacing:-.06em}}
+#info .small{margin:12px 0 0;text-align:left;font-size:min(3.55vw,12px)}
+#info .credit{display:block}
 @media(orientation:landscape) and (max-height:400px){#info .small{margin-top:4px;font-size:10px}}
